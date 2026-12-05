@@ -258,5 +258,93 @@ namespace PackageFlow.API.Tests.Services.WarehouseManagerServiceTests
             // Assert
             Assert.False(result);
         }
+
+
+        [Fact]
+        public async Task GetWarehousePackagesAsync_ReturnsOnlyWarehouseAndAssignedPackages()
+        {
+            // Arrange
+            var statuses = new[]
+            {
+                PackageStatus.Registered,
+                PackageStatus.PickupAssigned,
+                PackageStatus.PickedUp,
+                PackageStatus.InWarehouse,
+                PackageStatus.DeliveryAssigned,
+                PackageStatus.OutForDelivery,
+                PackageStatus.Failed,
+                PackageStatus.Delivered,
+                PackageStatus.Cancelled
+            };
+
+            foreach (var status in statuses)
+            {
+                _context.Packages.Add(new Package
+                {
+                    TrackingNumber = $"PKF-WH-{status}",
+                    Status = status,
+                    WeightKg = 1.0m,
+                    SenderName = "Feladó",
+                    RecipientName = "Címzett",
+                    SenderAddress = CreateTestAddress(),
+                    DeliveryAddress = CreateTestAddress()
+                });
+            }
+            await _context.SaveChangesAsync();
+
+            // Act
+            var result = await _warehouseService.GetWarehousePackagesAsync();
+
+            // Assert
+            var returnedStatuses = result.Select(p => p.Status).ToList();
+
+            Assert.Equal(6, result.Count);
+            Assert.Contains(PackageStatus.InWarehouse, returnedStatuses);
+            Assert.Contains(PackageStatus.DeliveryAssigned, returnedStatuses);
+            Assert.DoesNotContain(PackageStatus.Registered, returnedStatuses);
+            Assert.DoesNotContain(PackageStatus.Delivered, returnedStatuses);
+            Assert.DoesNotContain(PackageStatus.Cancelled, returnedStatuses);
+        }
+
+        [Fact]
+        public async Task GetWarehousePackagesAsync_ReturnsPackageDetails()
+        {
+            // Arrange
+            var receivedAt = new DateTime(2026, 11, 2, 9, 30, 0);
+
+            _context.Packages.Add(new Package
+            {
+                TrackingNumber = "PKF20261102AB1007",
+                Status = PackageStatus.InWarehouse,
+                WeightKg = 2.0m,
+                SenderName = "Feladó Flóra",
+                RecipientName = "Címzett Cecília",
+                SenderAddress = CreateTestAddress(),
+                DeliveryAddress = CreateTestAddress(),
+                ReceivedInWarehouseAt = receivedAt
+            });
+            await _context.SaveChangesAsync();
+
+            // Act
+            var result = await _warehouseService.GetWarehousePackagesAsync();
+
+            // Assert
+            var returned = Assert.Single(result);
+            Assert.Equal("PKF20261102AB1007", returned.TrackingNumber);
+            Assert.Equal("Címzett Cecília", returned.RecipientName);
+            Assert.Equal("Veszprém", returned.DeliveryAddress.City);
+            Assert.Equal(receivedAt, returned.ReceivedInWarehouseAt);
+        }
+
+        [Fact]
+        public async Task GetWarehousePackagesAsync_NoPackages_ReturnsEmptyList()
+        {
+            // Act
+            var result = await _warehouseService.GetWarehousePackagesAsync();
+
+            // Assert
+            Assert.Empty(result);
+        }
+
     }
 }
